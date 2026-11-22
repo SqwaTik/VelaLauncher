@@ -181,8 +181,9 @@ const api = {
       meta?: { projectId: string; title: string },
     ): Promise<InstalledMod> =>
       ipcRenderer.invoke(IPC.modInstall, version, meta),
-    installedList: (): Promise<InstalledMod[]> =>
-      ipcRenderer.invoke(IPC.modInstalledList),
+    /** `enrich: false` lists the folder only, without Modrinth lookups (instant). */
+    installedList: (enrich = true): Promise<InstalledMod[]> =>
+      ipcRenderer.invoke(IPC.modInstalledList, enrich),
     toggle: (filename: string, enabled: boolean): Promise<void> =>
       ipcRenderer.invoke(IPC.modToggle, filename, enabled),
     remove: (filename: string): Promise<void> =>

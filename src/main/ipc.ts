@@ -327,7 +327,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
       meta?: { projectId: string; title: string },
     ) => modrinth.installMod(version, meta),
   );
-  ipcMain.handle(IPC.modInstalledList, () => modrinth.listInstalled());
+  ipcMain.handle(IPC.modInstalledList, (_event, enrich?: unknown) =>
+    modrinth.listInstalled(enrich !== false),
+  );
   ipcMain.handle(IPC.modToggle, (_e, filename: string, enabled: boolean) =>
     modrinth.toggleMod(filename, enabled),
   );

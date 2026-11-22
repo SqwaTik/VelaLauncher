@@ -46,6 +46,7 @@ async function fetchWithRetry(
 async function api<T>(
   path: string,
   params?: Record<string, string>,
+  attempts = 5,
 ): Promise<T> {
   const url = new URL(MODRINTH_API + path);
   if (params)
@@ -55,7 +56,7 @@ async function api<T>(
   const cached = responseCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value as T;
 
-  const response = await fetchWithRetry(url);
+  const response = await fetchWithRetry(url, attempts);
   if (response.status === 404)
     throw new Error(
       "Проект или версия больше не найдены на Modrinth. Обновите каталог и выберите доступную версию.",
@@ -201,8 +202,11 @@ export function searchShaders(
   return searchByType(query, category, sort, offset, "shader");
 }
 
-export async function project(projectId: string): Promise<ModProject> {
-  const raw = await api<RawProject>(`/project/${projectId}`);
+export async function project(
+  projectId: string,
+  attempts = 5,
+): Promise<ModProject> {
+  const raw = await api<RawProject>(`/project/${projectId}`, undefined, attempts);
   return {
     project_id: raw.id,
     slug: raw.slug,
@@ -1625,10 +1629,14 @@ export async function listInstalled(
     }),
   );
   let metadataChanged = false;
-  for (const mod of enrichCatalogMetadata ? result : []) {
-    if (mod.iconUrl && mod.description) continue;
-    const missKey = `${mod.filename}:${mod.size}`;
-    if (catalogMisses.has(missKey)) continue;
+  // Lookups run six at a time with two attempts each: one after another with five retries, twenty unknown jars on a
+  // slow connection took well over a minute before the list appeared.
+  const pending = (enrichCatalogMetadata ? result : []).filter(
+    (mod) =>
+      !(mod.iconUrl && mod.description) &&
+      !catalogMisses.has(`${mod.filename}:${mod.size}`),
+  );
+  const enrich = async (mod: InstalledMod): Promise<void> => {
     try {
       let projectId = mod.projectId;
       let versionNumber = mod.versionNumber;
@@ -1645,15 +1653,17 @@ export async function listInstalled(
             .on("end", () => resolve(digest.digest("hex")))
             .on("error", reject);
         });
-        const version = await api<RawVersion>(`/version_file/${hash}`, {
-          algorithm: "sha1",
-        });
+        const version = await api<RawVersion>(
+          `/version_file/${hash}`,
+          { algorithm: "sha1" },
+          2,
+        );
         projectId = version.project_id;
         versionNumber = version.version_number;
         versionId = version.id;
       }
-      if (!projectId) continue;
-      const details = await project(projectId);
+      if (!projectId) return;
+      const details = await project(projectId, 2);
       const enriched = {
         ...metadata[mod.filename],
         projectId,
@@ -1673,7 +1683,13 @@ export async function listInstalled(
       // A local/private jar is still a valid installed mod; it simply has no catalog metadata.
       catalogMisses.add(`${mod.filename}:${mod.size}`);
     }
-  }
+  };
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(6, pending.length) }, async () => {
+      while (next < pending.length) await enrich(pending[next++]);
+    }),
+  );
   if (metadataChanged) await writeMetadata(dir, metadata);
   return result.sort((a, b) =>
     (a.title || a.filename).localeCompare(b.title || b.filename),

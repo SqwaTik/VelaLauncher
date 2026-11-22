@@ -514,7 +514,7 @@ async function exportGenericZip(destination: string): Promise<ModpackResult> {
   return {
     path: destination,
     name: "Vela",
-    mods: (await listInstalled()).filter((item) => item.enabled).length,
+    mods: (await listInstalled(false)).filter((item) => item.enabled).length,
     resourcePacks: (await listResourcePacks()).length,
     shaderPacks: (await listShaderPacks()).length,
     files,

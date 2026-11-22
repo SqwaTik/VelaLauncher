@@ -335,8 +335,8 @@ onMounted(async () => {
   window.addEventListener("pointerdown", closeContext);
   window.addEventListener("blur", closeContext);
   if (fileMode) (mods as unknown as { subscribe: () => void }).subscribe();
-  await mods.loadInstalled();
-  await mods.search("", "all", "relevance");
+  // Independent: the catalogue no longer waits for the installed list.
+  await Promise.all([mods.loadInstalled(), mods.search("", "all", "relevance")]);
 });
 
 async function importPack(): Promise<void> {

@@ -77,8 +77,20 @@ export const useModsStore = defineStore("mods", () => {
     }
   }
 
+  let installedToken = 0;
+  /**
+   * The folder listing comes first and shows at once; icons and descriptions from Modrinth follow in the background.
+   * Waiting for the lookups kept the Mods tab blank for up to 100 s on a slow or blocked connection.
+   */
   async function loadInstalled(): Promise<void> {
-    installed.value = await window.royale.mods.installedList();
+    const token = ++installedToken;
+    installed.value = await window.royale.mods.installedList(false);
+    void window.royale.mods
+      .installedList(true)
+      .then((list) => {
+        if (token === installedToken) installed.value = list;
+      })
+      .catch(() => {});
   }
 
   async function loadProject(projectId: string): Promise<ModProject> {
